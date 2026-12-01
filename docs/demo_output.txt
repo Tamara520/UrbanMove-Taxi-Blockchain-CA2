@@ -1,0 +1,157 @@
+
+==============================================================================
+  UrbanMove Taxi Services - Smart Contract Demo (CA2)
+==============================================================================
+Network   : Ganache  chainId=1337  block=0
+Admin     : 0x90F8bf6A479f320ead074411a4B0e7944Ea8c9C1  (UrbanMove Taxi Services)
+Driver    : 0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0
+Passenger : 0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b
+Driver 2  : 0xE11BA2b4D45Eaed5996Cd0823791E0C93114882d  (unverified, used for negative tests)
+Installing solc 0.8.20 ...
+solc unavailable (ConnectionError); using saved build UrbanMoveTaxi.json
+Deployed  : 0xe78A0F7E598Cc8b0Bb87894B0F60dD2a88d6a8Ab  gas=2001461
+   [PASS] admin is UrbanMove account
+Licence hash (privacy by design): 0x669211df7aa192a4f200c3141dd7d2dfdc4ac22cf29d8192311eaada656aa017
+Pickup hash  : 0xd037b820c4e23d75e1422686f96ad5a52e088a4028d56a494c31be07fd42dfc1
+Dropoff hash : 0x55dcc3df533eab44e93f5c08d14e07929bb350bbb2b7b6ca0faa60f04aa22abd
+
+==============================================================================
+  1. Driver registration and verification
+==============================================================================
+   tx registerDriver               status=1  gas=67920   block=2
+   event DriverRegistered: {'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0', 'licenceHash': '0x669211df7aa192a4f200c3141dd7d2dfdc4ac22cf29d8192311eaada656aa017'}
+   revert accept before any ride    -> "Ride does not exist"
+   [PASS] reverted with 'Ride does not exist'
+   revert non-admin verifies        -> "Only UrbanMove admin"
+   [PASS] reverted with 'Only UrbanMove admin'
+   tx verifyDriver                 status=1  gas=28374   block=3
+   event DriverVerified: {'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0'}
+   [PASS] driver status = Verified
+   revert double registration       -> "Driver already registered"
+   [PASS] reverted with 'Driver already registered'
+   revert admin as driver           -> "Admin cannot register as driver"
+   [PASS] reverted with 'Admin cannot register as driver'
+
+==============================================================================
+  2. Booking, escrow and payment release (happy path)
+==============================================================================
+   revert zero fare                 -> "Fare must be greater than zero"
+   [PASS] reverted with 'Fare must be greater than zero'
+   tx requestRide (1 ETH)          status=1  gas=210648  block=4
+   event RideRequested: {'rideId': 1, 'passenger': '0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b', 'fare': '1.0000 ETH'}
+   [PASS] 1 ETH locked in escrow
+   tx registerDriver (driver 2)    status=1  gas=67920   block=5
+   revert unverified driver         -> "Only verified drivers"
+   [PASS] reverted with 'Only verified drivers'
+   tx acceptRide                   status=1  gas=59067   block=6
+   event RideAccepted: {'rideId': 1, 'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0'}
+   revert complete before start     -> "Ride not in progress"
+   [PASS] reverted with 'Ride not in progress'
+   tx startRide                    status=1  gas=32580   block=7
+   event RideStarted: {'rideId': 1, 'timestamp': 1796140625}
+   revert cancel in progress        -> "Ride cannot be cancelled at this stage"
+   [PASS] reverted with 'Ride cannot be cancelled at this stage'
+   tx completeRide                 status=1  gas=54763   block=8
+   event RideCompleted: {'rideId': 1, 'timestamp': 1796140625}
+   revert driver confirms own pay   -> "Only the ride passenger"
+   [PASS] reverted with 'Only the ride passenger'
+   tx confirmAndPay                status=1  gas=82394   block=9
+   event PaymentReleased: {'rideId': 1, 'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0', 'driverAmount': '0.9000 ETH', 'platformFee': '0.1000 ETH', 'claimedByDriver': False}
+   [PASS] driver received 0.9000 ETH (90%)
+   [PASS] UrbanMove received 0.1000 ETH platform fee (10%)
+   [PASS] ride 1 status = Paid
+
+==============================================================================
+  3. Passenger rating
+==============================================================================
+   revert 6 stars                   -> "Stars must be 1-5"
+   [PASS] reverted with 'Stars must be 1-5'
+   tx rateDriver (5 stars)         status=1  gas=99376   block=10
+   event DriverRated: {'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0', 'rideId': 1, 'stars': 5}
+   revert rate twice                -> "Ride already rated"
+   [PASS] reverted with 'Ride already rated'
+   [PASS] average rating = 5.00 stars
+
+==============================================================================
+  4. Cancellations and refunds
+==============================================================================
+   tx requestRide (ride 2)         status=1  gas=193548  block=11
+   tx cancel before accept         status=1  gas=53708   block=12
+   event RideCancelled: {'rideId': 2, 'cancelledBy': '0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b', 'refund': '1.0000 ETH', 'cancellationFee': '0.0000 ETH'}
+   [PASS] ride 2 cancelled with full 1 ETH refund
+   tx requestRide (ride 3)         status=1  gas=193548  block=13
+   tx acceptRide (ride 3)          status=1  gas=59067   block=14
+   tx late cancel by passenger     status=1  gas=61814   block=15
+   event RideCancelled: {'rideId': 3, 'cancelledBy': '0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b', 'refund': '0.9000 ETH', 'cancellationFee': '0.1000 ETH'}
+   [PASS] driver compensated 0.1000 ETH (10% late-cancellation fee)
+   tx requestRide (ride 4)         status=1  gas=193548  block=16
+   tx acceptRide (ride 4)          status=1  gas=59067   block=17
+   tx driver cancels               status=1  gas=56137   block=18
+   event RideCancelled: {'rideId': 4, 'cancelledBy': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0', 'refund': '1.0000 ETH', 'cancellationFee': '0.0000 ETH'}
+
+==============================================================================
+  5. Dispute raised by passenger and resolved by UrbanMove
+==============================================================================
+   tx requestRide                  status=1  gas=193548  block=19
+   tx acceptRide                   status=1  gas=59067   block=20
+   tx startRide                    status=1  gas=32580   block=21
+   tx completeRide                 status=1  gas=54763   block=22
+   tx raiseDispute                 status=1  gas=32638   block=23
+   event DisputeRaised: {'rideId': 5, 'passenger': '0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b'}
+   revert driver resolves dispute   -> "Only UrbanMove admin"
+   [PASS] reverted with 'Only UrbanMove admin'
+   revert invalid percent           -> "Percent must be 0-100"
+   [PASS] reverted with 'Percent must be 0-100'
+   tx resolveDispute 50/50         status=1  gas=67603   block=24
+   event DisputeResolved: {'rideId': 5, 'driverAmount': '0.5000 ETH', 'passengerRefund': '0.5000 ETH'}
+   [PASS] ride 5 status = Resolved
+
+==============================================================================
+  6. Automatic payment claim by driver (passenger unresponsive)
+==============================================================================
+   tx requestRide                  status=1  gas=193548  block=25
+   tx acceptRide                   status=1  gas=59067   block=26
+   tx startRide                    status=1  gas=32580   block=27
+   tx completeRide                 status=1  gas=54763   block=28
+   revert claim too early           -> "Confirmation window still open"
+   [PASS] reverted with 'Confirmation window still open'
+   ... 2 minutes pass (evm_increaseTime) ...
+   tx claimPayment                 status=1  gas=66363   block=30
+   event PaymentReleased: {'rideId': 6, 'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0', 'driverAmount': '0.9000 ETH', 'platformFee': '0.1000 ETH', 'claimedByDriver': True}
+   [PASS] ride 6 paid via driver claim
+
+==============================================================================
+  7. Driver suspension and emergency pause
+==============================================================================
+   tx suspendDriver                status=1  gas=28297   block=31
+   event DriverSuspended: {'driver': '0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0'}
+   tx requestRide                  status=1  gas=193548  block=32
+   revert suspended driver accepts  -> "Only verified drivers"
+   [PASS] reverted with 'Only verified drivers'
+   tx re-verify driver             status=1  gas=28411   block=33
+   tx cancel (refund)              status=1  gas=53708   block=34
+   tx setPaused(true)              status=1  gas=44763   block=35
+   event PausedStateChanged: {'paused': True}
+   revert book while paused         -> "Bookings are paused"
+   [PASS] reverted with 'Bookings are paused'
+   tx setPaused(false)             status=1  gas=22851   block=36
+   revert plain ETH transfer        -> "Use requestRide to pay a fare"
+   [PASS] plain ETH transfers rejected
+
+==============================================================================
+  8. Final contract state
+==============================================================================
+   Total rides          : 7
+   Ride 1: status=Paid       fare=1.0000 ETH
+   Ride 2: status=Cancelled  fare=1.0000 ETH
+   Ride 3: status=Cancelled  fare=1.0000 ETH
+   Ride 4: status=Cancelled  fare=1.0000 ETH
+   Ride 5: status=Resolved   fare=1.0000 ETH
+   Ride 6: status=Paid       fare=1.0000 ETH
+   Ride 7: status=Cancelled  fare=1.0000 ETH
+   Driver completed rides: 3   rating: 5.00
+   Escrow balance left   : 0.0000 ETH
+   [PASS] no funds stuck in escrow
+==============================================================================
+  RESULT: 29 checks passed, 0 failed
+==============================================================================
